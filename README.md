@@ -12,15 +12,21 @@ The system follows a **database-per-service** architecture: every service owns i
 |------------------------|------|----------------------|------------------------------------------------------|
 | **UserAuthService** | 8091 | `userauth_db` | User registration, authentication, and validation |
 | **ProductCategoryService** | 8092 | `productcategory_db` | Products, categories, and stock/inventory management |
-| **OrderService** | 8093 | `order_db` | Orders and cart; orchestrates the order workflow |
+| **OrderService** | 8093 | `order_db` | Cart, orders, and checkout; orchestrates the order workflow |
 
-When an order is placed, **OrderService** validates the user against **UserAuthService** and reduces stock in **ProductCategoryService**. If a later step fails, it compensates by restoring the stock (a simple saga-style flow).
+### Order workflow
+
+Ordering is a two-step process — items go into a **cart** first, then **checkout** turns the cart into an order:
+
+1. **Add to cart** — the client adds products to a user's cart (managed by OrderService). OrderService verifies the product exists via **ProductCategoryService**. Stock is **not** changed at this stage; the cart only records intent.
+2. **Checkout** — OrderService converts the cart into an order: it validates the user against **UserAuthService**, reduces stock for each item in **ProductCategoryService**, and creates the order. If a step fails, it compensates by restoring the stock (a simple saga-style flow). The cart is cleared once the order is placed.
 
 ```mermaid
 flowchart LR
-    Client([Client]) --> OS[OrderService :8093]
+    Client([Client]) -->|1. add to cart| OS[OrderService :8093]
+    Client -->|2. checkout| OS
+    OS -->|verify product / reduce-restore stock| PCS[ProductCategoryService :8092]
     OS -->|validate user| UAS[UserAuthService :8091]
-    OS -->|reduce / restore stock| PCS[ProductCategoryService :8092]
     UAS --> UADB[(userauth_db)]
     PCS --> PCDB[(productcategory_db)]
     OS --> ODB[(order_db)]
@@ -140,7 +146,10 @@ Full, interactive documentation is available via Swagger UI for each service (li
 - `GET /products` — list products (ProductCategoryService)
 - `PATCH /v1/product/{id}/reduce?qty={qty}` — reduce stock (ProductCategoryService)
 - `PATCH /v1/product/{id}/restore?qty={qty}` — restore stock, used for compensation (ProductCategoryService)
-- `POST /orders` — place an order (OrderService)
+- `POST /cart/items` — add a product to the user's cart (OrderService)
+- `GET /cart/{userId}` — view the user's cart (OrderService)
+- `DELETE /cart/items/{id}` — remove an item from the cart (OrderService)
+- `POST /orders` — checkout: convert the cart into an order (OrderService)
 
 ---
 
