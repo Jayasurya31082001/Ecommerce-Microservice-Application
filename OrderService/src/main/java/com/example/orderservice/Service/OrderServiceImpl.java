@@ -10,6 +10,7 @@ import com.example.orderservice.Model.Order;
 import com.example.orderservice.Model.OrderStatus;
 import com.example.orderservice.Repository.OrderRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.apache.catalina.User;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
@@ -24,6 +25,10 @@ public class OrderServiceImpl implements IOrderService {
     private final OrderRepository orderRepository;
     private final RestTemplateAPIClient restTemplateAPIClient;
     private final ICartService cartService;
+    @Value("${userauth.url}")
+    private String userAuthUrl;
+    @Value("${productcategory.url}")
+    private  String productCategoryUrl;
 
     @Override
     public Order placeOrder(Long userId) {
@@ -59,7 +64,7 @@ public class OrderServiceImpl implements IOrderService {
     }
 
     public UserResponseDTO getUserDetails(Long userId) {
-        ResponseEntity<UserResponseDTO> userResponseDTOResponseEntity = restTemplateAPIClient.getRequest("http://localhost:8091/v1/user/{id}", UserResponseDTO.class, userId);
+        ResponseEntity<UserResponseDTO> userResponseDTOResponseEntity = restTemplateAPIClient.getRequest(userAuthUrl+"/v1/user/{id}", UserResponseDTO.class, userId);
         if (userResponseDTOResponseEntity.getStatusCode().is2xxSuccessful()) {
             UserResponseDTO userResponseDTO = userResponseDTOResponseEntity.getBody();
             if (userResponseDTO == null) throw new NullPointerException("User not found with id: " + userId);
@@ -70,7 +75,7 @@ public class OrderServiceImpl implements IOrderService {
     }
 
     public ProductResponseDTO getProductDetails(Long productId) {
-        ResponseEntity<ProductResponseDTO> productResponseDTOResponseEntity = restTemplateAPIClient.getRequest("http://localhost:8092/v1/product/{id}", ProductResponseDTO.class, productId);
+        ResponseEntity<ProductResponseDTO> productResponseDTOResponseEntity = restTemplateAPIClient.getRequest(productCategoryUrl+"/v1/product/{id}", ProductResponseDTO.class, productId);
         if (productResponseDTOResponseEntity.getStatusCode().is2xxSuccessful()) {
             ProductResponseDTO productResponseDTO = productResponseDTOResponseEntity.getBody();
             if (productResponseDTO == null) throw new NullPointerException("Product not found with id: " + productId);

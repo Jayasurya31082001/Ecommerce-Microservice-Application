@@ -45,9 +45,9 @@ public class ProductController {
             @ApiResponse(responseCode = "409", description = "Duplicate product (active)"),
     })
     public ResponseEntity<ProductResponseDTO> createProduct(@Valid @RequestBody ProductRequestDTO request) {
-        Product created = productService.createProduct(request);
-        ProductResponseDTO response = toResponse(created);
-        URI location = URI.create(String.format("/v1/product/%d", created.getId()));
+
+        ProductResponseDTO response = productService.createProduct(request);
+        URI location = URI.create(String.format("/v1/product/%d", response.getId()));
         return ResponseEntity.created(location).body(response);
     }
 
@@ -55,10 +55,7 @@ public class ProductController {
     @Operation(summary = "Get all products (non-paginated)", description = "Returns a list of all products.")
     @ApiResponse(responseCode = "200", description = "Products retrieved", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ProductResponseDTO.class)))
     public ResponseEntity<List<ProductResponseDTO>> getAllProducts() {
-        List<ProductResponseDTO> list = productService.getAllProducts()
-                .stream()
-                .map(this::toResponse)
-                .collect(Collectors.toList());
+        List<ProductResponseDTO> list = productService.getAllProducts();
         return ResponseEntity.ok(list);
     }
 
@@ -74,9 +71,8 @@ public class ProductController {
             @Parameter(description = "Sort (field,direction) e.g. name,asc", example = "createdAt,desc") @RequestParam(required = false) String sort
     ) {
         Pageable pageable = createPageable(page, size, sort);
-        Page<Product> products = productService.getAllProducts(pageable);
-        Page<ProductResponseDTO> dtoPage = products.map(this::toResponse);
-        return ResponseEntity.ok(dtoPage);
+        Page<ProductResponseDTO> products = productService.getAllProducts(pageable);
+        return ResponseEntity.ok(products);
     }
 
     @GetMapping("/{id}")
@@ -87,8 +83,8 @@ public class ProductController {
     })
     public ResponseEntity<ProductResponseDTO> getProductById(
             @Parameter(description = "Product ID", example = "1") @PathVariable Long id) {
-        Product p = productService.getProductById(id);
-        return ResponseEntity.ok(toResponse(p));
+        ProductResponseDTO p = productService.getProductById(id);
+        return ResponseEntity.ok(p);
     }
 
     @PutMapping("/{id}")
@@ -101,8 +97,8 @@ public class ProductController {
     public ResponseEntity<ProductResponseDTO> updateProduct(
             @Parameter(description = "Product ID", example = "1") @PathVariable Long id,
             @Valid @RequestBody ProductRequestDTO request) {
-        Product updated = productService.updateProduct(id, request);
-        return ResponseEntity.ok(toResponse(updated));
+        ProductResponseDTO updated = productService.updateProduct(id, request);
+        return ResponseEntity.ok(updated);
     }
 
     @DeleteMapping("/{id}")
@@ -126,8 +122,8 @@ public class ProductController {
     public ResponseEntity<ProductResponseDTO> addQuantity(
             @PathVariable Long id,
             @RequestParam int qty) {
-        Product updated = productService.addQuantity(id, qty);
-        return ResponseEntity.ok(toResponse(updated));
+        ProductResponseDTO updated = productService.addQuantity(id, qty);
+        return ResponseEntity.ok(updated);
     }
 
     @PatchMapping("/{id}/reduce")
@@ -140,30 +136,13 @@ public class ProductController {
     public ResponseEntity<ProductResponseDTO> reduceQuantity(
             @PathVariable Long id,
            @RequestParam int qty) {
-        Product updated = productService.reduceQuantity(id, qty);
-        return ResponseEntity.ok(toResponse(updated));
+        ProductResponseDTO updated = productService.reduceQuantity(id, qty);
+        return ResponseEntity.ok(updated);
     }
 
 // ---------- helpers ----------
 
-    private ProductResponseDTO toResponse(Product p) {
-        if (p == null) return null;
-        ProductResponseDTO dto = new ProductResponseDTO();
-        dto.setId(p.getId());
-        dto.setName(p.getName());
-        dto.setDescription(p.getDescription());
-        dto.setPrice(p.getPrice());
-        dto.setImageUrl(p.getImageUrl());
-        dto.setQuantity(p.getQuantity());
-        if (p.getCategory() != null) {
-            dto.setCategoryId(p.getCategory().getId());
-            dto.setCategoryName(p.getCategory().getName());
-        }
-        dto.setState(p.getState() != null ? p.getState().name() : null);
-        dto.setCreatedAt(p.getCreatedAt());
-        dto.setUpdatedAt(p.getUpdatedAt());
-        return dto;
-    }
+
 
     private Pageable createPageable(int page, int size, String sort) {
         if (sort == null || sort.isBlank()) {

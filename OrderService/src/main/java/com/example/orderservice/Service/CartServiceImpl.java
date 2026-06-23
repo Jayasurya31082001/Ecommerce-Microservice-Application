@@ -9,6 +9,7 @@ import com.example.orderservice.Exception.ProductNotFoundException;
 import com.example.orderservice.Model.CartItem;
 import com.example.orderservice.Repository.cartRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.apache.catalina.User;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
@@ -21,10 +22,17 @@ import java.util.Optional;
 @Service
 @RequiredArgsConstructor
 @Transactional
+
 public class CartServiceImpl implements ICartService {
+    @Value("${userauth.url}")
+    private String userAuthUrl;
+    @Value("${productcategory.url}")
+    private  String productCategoryUrl;
 
     private final cartRepository cartRepository;
     private final RestTemplateAPIClient restTemplateAPIClient;
+
+
     @Override
 
     public synchronized CartItem addToCart(Long userId, cartItemRequestDTO lineItemRequestDTO) {
@@ -37,7 +45,7 @@ public class CartServiceImpl implements ICartService {
             CartItem lineItem = lineItemOptional.get();
             lineItem.setQuantity(lineItem.getQuantity() + lineItemRequestDTO.getQuantity());
             lineItem.setTotalPrice(product.getPrice().multiply(BigDecimal.valueOf(lineItem.getQuantity())));
-          restTemplateAPIClient.patchRequest("http://localhost:8092/v1/product/"+lineItemRequestDTO.getProductId()+"/reduce?qty="+lineItemRequestDTO.getQuantity(),null,ProductResponseDTO.class);
+          restTemplateAPIClient.patchRequest(productCategoryUrl+"/v1/product/"+lineItemRequestDTO.getProductId()+"/reduce?qty="+lineItemRequestDTO.getQuantity(),null,ProductResponseDTO.class);
             return cartRepository.save(lineItem);
         } else {
             CartItem lineItem = new CartItem();
@@ -45,7 +53,7 @@ public class CartServiceImpl implements ICartService {
             lineItem.setProductId(lineItemRequestDTO.getProductId());
            lineItem.setQuantity(lineItemRequestDTO.getQuantity());
             lineItem.setTotalPrice(product.getPrice().multiply(BigDecimal.valueOf(lineItem.getQuantity())));
-            restTemplateAPIClient.patchRequest("http://localhost:8092/v1/product/"+lineItemRequestDTO.getProductId()+"/reduce?qty="+lineItemRequestDTO.getQuantity(),null,ProductResponseDTO.class);
+            restTemplateAPIClient.patchRequest(productCategoryUrl+"/v1/product/"+lineItemRequestDTO.getProductId()+"/reduce?qty="+lineItemRequestDTO.getQuantity(),null,ProductResponseDTO.class);
 
             return cartRepository.save(lineItem);
         }
@@ -58,7 +66,7 @@ public class CartServiceImpl implements ICartService {
         Optional<CartItem> lineItemOptional = cartRepository.findByUserIdAndProductId(userId,productId);
         if (lineItemOptional.isPresent()) {
             product.setQuantity(product.getQuantity() + lineItemOptional.get().getQuantity());
-            restTemplateAPIClient.patchRequest("http://localhost:8092/v1/product/"+productId+"/restore?qty="+lineItemOptional.get().getQuantity(),null,ProductResponseDTO.class);
+            restTemplateAPIClient.patchRequest(productCategoryUrl+"/v1/product/"+productId+"/restore?qty="+lineItemOptional.get().getQuantity(),null,ProductResponseDTO.class);
             cartRepository.delete(lineItemOptional.get());
             return true;
         } else {
@@ -82,8 +90,9 @@ public class CartServiceImpl implements ICartService {
         return true;
     }
 
+
     public UserResponseDTO getUserDetails(Long userId){
-        ResponseEntity<UserResponseDTO> userResponseDTOResponseEntity = restTemplateAPIClient.getRequest("http://localhost:8091/v1/user/{id}",UserResponseDTO.class,userId);
+        ResponseEntity<UserResponseDTO> userResponseDTOResponseEntity = restTemplateAPIClient.getRequest(userAuthUrl+"/v1/user/{id}",UserResponseDTO.class,userId);
         if(userResponseDTOResponseEntity.getStatusCode().is2xxSuccessful()) {
             UserResponseDTO userResponseDTO = userResponseDTOResponseEntity.getBody();
             if(userResponseDTO == null) throw new NullPointerException("User not found with id: " + userId);
@@ -94,7 +103,7 @@ public class CartServiceImpl implements ICartService {
     }
 
     public ProductResponseDTO getProductDetails(Long productId){
-        ResponseEntity<ProductResponseDTO> productResponseDTOResponseEntity = restTemplateAPIClient.getRequest("http://localhost:8092/v1/product/{id}", ProductResponseDTO.class,productId);
+        ResponseEntity<ProductResponseDTO> productResponseDTOResponseEntity = restTemplateAPIClient.getRequest(productCategoryUrl+"/v1/product/{id}", ProductResponseDTO.class,productId);
         if(productResponseDTOResponseEntity.getStatusCode().is2xxSuccessful()) {
             ProductResponseDTO productResponseDTO = productResponseDTOResponseEntity.getBody();
             if(productResponseDTO == null) throw new NullPointerException("Product not found with id: " + productId);

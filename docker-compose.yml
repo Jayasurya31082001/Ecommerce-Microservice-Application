@@ -59,6 +59,22 @@ services:
     networks:
       - ecomm-net
 
+#---------------Redis------------------
+  redis:
+    image: redis:7-alpine
+    container_name: redis
+    ports:
+      - "6379:6379"          # optional — only to connect from your host (redis-cli/RedisInsight)
+    volumes:
+      - redis-data:/data
+    command: [ "redis-server", "--appendonly", "yes" ]
+    healthcheck:
+      test: [ "CMD", "redis-cli", "ping" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - ecomm-net
   # ---------------- Services ----------------
 
   userauthservice:
@@ -89,8 +105,12 @@ services:
       SPRING_DATASOURCE_USERNAME: root
       SPRING_DATASOURCE_PASSWORD: Welcome@123
       SPRING_JPA_HIBERNATE_DDL_AUTO: update
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: 6379
     depends_on:
       productcategory-db:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     networks:
       - ecomm-net
@@ -101,6 +121,7 @@ services:
     ports:
       - "8093:8093"
     environment:
+
       SERVER_PORT: 8093
       SPRING_DATASOURCE_URL: jdbc:mysql://order-db:3306/order_db
       SPRING_DATASOURCE_USERNAME: root
@@ -124,7 +145,7 @@ volumes:
   userauth-data:
   productcategory-data:
   order-data:
-
+  redis-data:
 networks:
   ecomm-net:
     driver: bridge

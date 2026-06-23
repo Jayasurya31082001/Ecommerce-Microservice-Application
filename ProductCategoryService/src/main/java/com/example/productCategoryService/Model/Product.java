@@ -2,15 +2,20 @@ package com.example.productCategoryService.Model;
 
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotNull;
+import lombok.AllArgsConstructor;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.io.Serializable;
 import java.math.BigDecimal;
 
 @Entity
 @Getter
 @Setter
-public class Product extends BaseModel{
+@AllArgsConstructor
+@NoArgsConstructor
+public class Product extends BaseModel {
     @NotNull
     @Column(unique = true)
     private String name;
