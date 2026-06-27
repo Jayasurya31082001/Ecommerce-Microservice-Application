@@ -8,10 +8,7 @@ import com.example.orderservice.Service.IOrderService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestHeader;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import java.net.URI;
 import java.util.List;
@@ -37,6 +34,15 @@ public class OrderController {
         OrderResponseDTO orderResponseDTO = toOrderResponseDTO(order);
         URI location = URI.create(String.format("/v1/order/placeOrder/%d", order.getId()));
         return ResponseEntity.created(location).body(orderResponseDTO);
+    }
+
+    @GetMapping("/user/")
+    @Operation(description = "Get all order paced by the user.  The user ID is expected to be provided in the X-User-ID header.")
+    public  ResponseEntity<List<OrderResponseDTO>> getOrderByUserId(@RequestHeader(name = "X-User-ID") Long userId){
+        List<Order> orders = orderService.getOrderByUserId(userId);
+        if(orders.isEmpty()) return ResponseEntity.notFound().build();
+        List<OrderResponseDTO> orderResponseDTOS = orders.stream().map(this::toOrderResponseDTO).toList();
+        return ResponseEntity.ok(orderResponseDTOS);
     }
 
     private OrderResponseDTO toOrderResponseDTO(Order order){

@@ -63,6 +63,13 @@ public class OrderServiceImpl implements IOrderService {
         return order;
     }
 
+    @Override
+    public List<Order> getOrderByUserId(Long userId) {
+        UserResponseDTO user = getUserDetails(userId);
+        return orderRepository.findAllByUserId(userId);
+    }
+
+
     public UserResponseDTO getUserDetails(Long userId) {
         ResponseEntity<UserResponseDTO> userResponseDTOResponseEntity = restTemplateAPIClient.getRequest(userAuthUrl+"/v1/user/{id}", UserResponseDTO.class, userId);
         if (userResponseDTOResponseEntity.getStatusCode().is2xxSuccessful()) {
