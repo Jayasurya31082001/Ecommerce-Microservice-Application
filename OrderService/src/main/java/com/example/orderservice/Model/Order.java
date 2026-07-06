@@ -1,5 +1,6 @@
 package com.example.orderservice.Model;
 
+import com.example.orderservice.DTO.OrderResponseDTO;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
@@ -16,6 +17,8 @@ import java.util.List;
 @AllArgsConstructor
 @NoArgsConstructor
 public class Order extends BaseModel {
+    @Column(nullable = false,unique = true)
+    private String orderNumber;
     @NotNull
     private Long userId;
     private BigDecimal totalAmount;

@@ -18,6 +18,8 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
+import java.util.Random;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -44,6 +46,7 @@ public class OrderServiceImpl implements IOrderService {
 
 
         Order order = new Order();
+        order.setOrderNumber(generateOrderNumber());
         order.setOrderStatus(OrderStatus.CONFIRMED);
         order.setUserId(userId);
         order.setTotalAmount(totalPrice);
@@ -90,6 +93,12 @@ public class OrderServiceImpl implements IOrderService {
         } else {
             throw new RuntimeException("Failed to fetch product information");
         }
+
+    }
+    private  String generateOrderNumber() {
+        return UUID.randomUUID().toString()
+                .replace("_", "")
+                .substring(0, 10).toUpperCase();
 
     }
 }

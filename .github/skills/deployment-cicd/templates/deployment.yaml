@@ -1,0 +1,430 @@
+# Kubernetes deployment manifests for Order Service
+# Production-ready: resource limits, probes, security context, RBAC, HPA
+
+---
+# Namespace
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ecomm
+  labels:
+    name: ecomm
+
+---
+# ConfigMap: Non-sensitive application configuration
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: order-service-config
+  namespace: ecomm
+  labels:
+    app: order-service
+data:
+  SPRING_PROFILES_ACTIVE: "production"
+  SPRING_DATASOURCE_URL: "jdbc:mysql://mysql-service:3306/orders"
+  SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: "20"
+  SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE: "5"
+  SPRING_JPA_HIBERNATE_DIALECT: "org.hibernate.dialect.MySQL8Dialect"
+  SPRING_CACHE_TYPE: "simple"
+  SPRING_CACHE_SIMPLE_SPECS: "categories:maximumSize=1000,expireAfterWrite=1h"
+  LOGGING_LEVEL_ROOT: "INFO"
+  LOGGING_LEVEL_COM_EXAMPLE: "DEBUG"
+  LOGGING_PATTERN_CONSOLE: "%d{ISO8601} [%thread] %-5level %logger{36} [%X{correlationId}] %msg%n"
+  MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: "health,ready,metrics,prometheus"
+  MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: "true"
+  MANAGEMENT_ENDPOINT_HEALTH_GROUP_READINESS_INCLUDE: "db,ping"
+
+---
+# Secret: Sensitive data (created separately, not in code)
+apiVersion: v1
+kind: Secret
+metadata:
+  name: order-service-secrets
+  namespace: ecomm
+  labels:
+    app: order-service
+type: Opaque
+data:
+  # These should be created from CI/CD, not hardcoded
+  # Example: echo -n 'password' | base64
+  SPRING_DATASOURCE_USERNAME: b3JkZXJfdXNlcg==  # orderservice_user
+  SPRING_DATASOURCE_PASSWORD: Y2hhbmdlbWU=  # changeme (MUST BE CHANGED IN PRODUCTION)
+  SPRING_DATASOURCE_HIKARI_AUTO_COMMIT: dHJ1ZQ==  # true
+
+---
+# ServiceAccount: RBAC principal for the pod
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: order-service
+  namespace: ecomm
+  labels:
+    app: order-service
+
+---
+# Role: Minimal permissions (only what the app needs)
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: order-service
+  namespace: ecomm
+rules:
+# Order service doesn't need any special K8s permissions
+# (It reads config from ConfigMap/Secret via environment variables)
+- apiGroups: [""]
+  resources: ["configmaps"]
+  verbs: ["get", "list", "watch"]
+  resourceNames: ["order-service-config"]
+
+---
+# RoleBinding: Bind role to service account
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: order-service
+  namespace: ecomm
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: order-service
+subjects:
+- kind: ServiceAccount
+  name: order-service
+  namespace: ecomm
+
+---
+# Deployment: Order Service
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: order-service
+  namespace: ecomm
+  labels:
+    app: order-service
+    version: v1
+  annotations:
+    description: "Order service microservice for e-commerce platform"
+spec:
+  # ✅ Replicas for high availability
+  replicas: 3
+
+  # ✅ Rolling update strategy (zero downtime)
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1        # One extra pod during update
+      maxUnavailable: 0  # Zero pods down during update
+
+  selector:
+    matchLabels:
+      app: order-service
+
+  template:
+    metadata:
+      labels:
+        app: order-service
+        version: v1
+      annotations:
+        # ✅ Prometheus scrape annotations
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: "/actuator/prometheus"
+        # Revision for tracking deployments
+        deployment.kubernetes.io/revision: "1"
+
+    spec:
+      # ✅ Pod security context
+      securityContext:
+        fsGroup: 1000
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+
+      # ✅ Service account with RBAC
+      serviceAccountName: order-service
+
+      # ✅ Termination grace period (time to graceful shutdown)
+      terminationGracePeriodSeconds: 30
+
+      # ✅ Image pull secret (if using private registry)
+      # imagePullSecrets:
+      # - name: registry-credentials
+
+      # ✅ Init container for database migrations (optional)
+      # initContainers:
+      # - name: db-migrate
+      #   image: myregistry.azurecr.io/order-service-migrations:v1.0.0
+      #   env:
+      #   - name: SPRING_DATASOURCE_URL
+      #     valueFrom:
+      #       configMapKeyRef:
+      #         name: order-service-config
+      #         key: SPRING_DATASOURCE_URL
+
+      containers:
+      - name: order-service
+        # ✅ Pinned image version (never :latest)
+        image: myregistry.azurecr.io/order-service:v1.0.0
+        imagePullPolicy: IfNotPresent
+
+        # ✅ Container ports
+        ports:
+        - name: http
+          containerPort: 8080
+          protocol: TCP
+
+        # ✅ Resource requests (guaranteed minimum)
+        # Requests: what the pod needs to run
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "250m"
+          # ✅ Resource limits (hard cap)
+          # Limits: max resources the pod can use
+          limits:
+            memory: "1Gi"
+            cpu: "1000m"
+
+        # ✅ Environment from ConfigMap (non-sensitive)
+        envFrom:
+        - configMapRef:
+            name: order-service-config
+
+        # ✅ Environment from Secret (sensitive)
+        - secretRef:
+            name: order-service-secrets
+
+        # ✅ Additional environment variables
+        env:
+        - name: POD_NAME
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.name
+        - name: POD_NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+        - name: POD_IP
+          valueFrom:
+            fieldRef:
+              fieldPath: status.podIP
+
+        # ✅ Liveness probe: Is the application still running?
+        # If this fails N times, K8s will restart the pod
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: http
+            scheme: HTTP
+          initialDelaySeconds: 40   # Wait 40s for JVM startup
+          periodSeconds: 10          # Check every 10s
+          timeoutSeconds: 3          # Timeout after 3s
+          failureThreshold: 3        # Restart after 3 failures
+
+        # ✅ Readiness probe: Is the application ready to accept traffic?
+        # If this fails, K8s will NOT route traffic to this pod
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: http
+            scheme: HTTP
+          initialDelaySeconds: 20    # Wait 20s before first check
+          periodSeconds: 5           # Check every 5s
+          timeoutSeconds: 2          # Timeout after 2s
+          successThreshold: 1        # Consider ready after 1 success
+          failureThreshold: 2        # Remove from rotation after 2 failures
+
+        # ✅ Container security context
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+            add:
+            - NET_BIND_SERVICE  # If needed for custom ports
+          readOnlyRootFilesystem: true  # Root filesystem is read-only
+          runAsNonRoot: true
+          runAsUser: 1000
+
+        # ✅ Volume mounts (for temp files, logs)
+        volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+        - name: app-temp
+          mountPath: /app/cache
+        - name: logs
+          mountPath: /var/log/app
+
+      # ✅ Pod disruption budget (for safe evictions)
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          # Prefer to spread pods across different nodes
+          - weight: 100
+            podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                - key: app
+                  operator: In
+                  values:
+                  - order-service
+              topologyKey: kubernetes.io/hostname
+
+      # ✅ Volumes (ephemeral, not persisted)
+      volumes:
+      - name: tmp
+        emptyDir:
+          sizeLimit: 1Gi  # Limit temp volume size
+      - name: app-temp
+        emptyDir:
+          sizeLimit: 500Mi
+      - name: logs
+        emptyDir:
+          sizeLimit: 1Gi
+
+---
+# Service: Internal load balancer
+apiVersion: v1
+kind: Service
+metadata:
+  name: order-service
+  namespace: ecomm
+  labels:
+    app: order-service
+spec:
+  # ✅ ClusterIP: Internal service only (not exposed to external traffic)
+  type: ClusterIP
+
+  selector:
+    app: order-service
+
+  ports:
+  - name: http
+    port: 8080
+    targetPort: http
+    protocol: TCP
+
+  sessionAffinity: None  # No sticky sessions
+
+---
+# PodDisruptionBudget: Ensure minimum availability during disruptions
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: order-service-pdb
+  namespace: ecomm
+spec:
+  minAvailable: 2  # At least 2 pods must be available at all times
+  selector:
+    matchLabels:
+      app: order-service
+
+---
+# HorizontalPodAutoscaler: Auto-scale based on CPU/memory
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: order-service-hpa
+  namespace: ecomm
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: order-service
+
+  minReplicas: 3      # Minimum 3 pods
+  maxReplicas: 10     # Maximum 10 pods
+
+  metrics:
+  # ✅ Scale based on CPU utilization
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 70  # Scale up at 70% CPU
+
+  # ✅ Scale based on memory utilization
+  - type: Resource
+    resource:
+      name: memory
+      target:
+        type: Utilization
+        averageUtilization: 80  # Scale up at 80% memory
+
+  behavior:
+    # ✅ Scale-down behavior (gradual to avoid cascading)
+    scaleDown:
+      stabilizationWindowSeconds: 300  # Wait 5 min before scaling down
+      policies:
+      - type: Percent
+        value: 50  # Scale down by 50% of excess pods
+        periodSeconds: 60
+
+    # ✅ Scale-up behavior (aggressive to handle traffic spikes)
+    scaleUp:
+      stabilizationWindowSeconds: 0    # Scale up immediately
+      policies:
+      - type: Percent
+        value: 100  # Double the pods if needed
+        periodSeconds: 30
+      - type: Pods
+        value: 2    # Add 2 pods at a time
+        periodSeconds: 30
+      selectPolicy: Max  # Use the policy that scales most
+
+---
+# NetworkPolicy: Restrict traffic (optional, depends on CNI)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: order-service-netpol
+  namespace: ecomm
+spec:
+  podSelector:
+    matchLabels:
+      app: order-service
+
+  policyTypes:
+  - Ingress
+  - Egress
+
+  # Ingress: Allow traffic from API Gateway / other services
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          app: api-gateway
+    - podSelector:
+        matchLabels:
+          role: monitoring  # Prometheus scraper
+    ports:
+    - protocol: TCP
+      port: 8080
+
+  # Egress: Allow traffic to database and external services
+  egress:
+  # Allow DNS
+  - to:
+    - namespaceSelector: {}
+    ports:
+    - protocol: UDP
+      port: 53
+
+  # Allow database access
+  - to:
+    - podSelector:
+        matchLabels:
+          app: mysql
+    ports:
+    - protocol: TCP
+      port: 3306
+
+  # Allow external HTTPS (e.g., for OAuth, payment gateway)
+  - to:
+    - namespaceSelector: {}
+    ports:
+    - protocol: TCP
+      port: 443
+

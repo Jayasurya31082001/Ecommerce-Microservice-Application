@@ -48,6 +48,7 @@ public class OrderController {
     private OrderResponseDTO toOrderResponseDTO(Order order){
       return new OrderResponseDTO(
               order.getId(),
+              order.getOrderNumber(),
               order.getOrderStatus(),
               order.getTotalAmount(),
                 toLineItemResponseDTO(order.getLineItems()),

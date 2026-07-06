@@ -11,6 +11,7 @@ import com.example.orderservice.Model.BulkOrderLine;
 import com.example.orderservice.Model.LineStatus;
 import com.example.orderservice.Repository.BulkOrderBatchRepository;
 import com.example.orderservice.Repository.BulkOrderLineRepository;
+import com.example.orderservice.Service.Batch.AsyncBatchProcessingService;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -30,6 +31,7 @@ public class BulkOrderService implements IBulkOrderService {
     private final BulkOrderTemplateGenerator templateGenerator;
     private final BulkOrderReportGenerator reportGenerator;
     private final BulkOrderFileParser fileParser;
+    private final AsyncBatchProcessingService asyncBatchProcessingService;
 
     @Override
     public byte[] downloadTemplate() throws IOException {
@@ -73,11 +75,14 @@ public class BulkOrderService implements IBulkOrderService {
 
         lineRepository.saveAll(lines);
 
+        // Trigger async batch processing (validation + order creation + quantity reduction)
+        asyncBatchProcessingService.processFullBatchAsync(batchId);
+
         return new BulkUploadResponse(
                 batchId,
                 BatchStatus.UPLOADED.name(),
                 lines.size(),
-                "Bulk order file uploaded successfully"
+                "Bulk order file uploaded successfully. Validation and order creation will proceed asynchronously."
         );
     }
 }

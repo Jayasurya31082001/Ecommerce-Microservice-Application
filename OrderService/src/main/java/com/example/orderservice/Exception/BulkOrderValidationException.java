@@ -22,4 +22,5 @@ public class BulkOrderValidationException extends RuntimeException{
     public List<BulkOrderValidationError> getErrors() {
         return errors;
     }
+
 }

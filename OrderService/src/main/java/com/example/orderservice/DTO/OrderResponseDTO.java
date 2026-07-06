@@ -16,6 +16,7 @@ import java.util.List;
 
 public class OrderResponseDTO {
     private Long orderId;
+    private String orderNumber;
     private OrderStatus orderStatus;
     private BigDecimal totalAmount;
     private List<LineItemResponseDTO> lineItemResponseDTOs;

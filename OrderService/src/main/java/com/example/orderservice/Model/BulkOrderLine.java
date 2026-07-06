@@ -30,7 +30,7 @@ public class BulkOrderLine {
     private Integer quantity;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
+    @Column(nullable = false,length = 50)
     private LineStatus lineStatus;
 
     @ManyToOne(fetch = FetchType.LAZY)

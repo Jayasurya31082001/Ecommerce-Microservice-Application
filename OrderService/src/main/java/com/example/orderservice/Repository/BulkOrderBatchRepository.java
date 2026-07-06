@@ -20,5 +20,9 @@ public interface BulkOrderBatchRepository extends JpaRepository<BulkOrderBatch,L
             FROM bulk_order_batch
             WHERE batch_id = :batchId
             """, nativeQuery = true)
-    List<Object[]> findByBatchId(@Param("batchId") String batchId);
+    List<Object[]> findByBatchIdNative(@Param("batchId") String batchId);
+
+    Optional<BulkOrderBatch> findByBatchId(String batchId);
 }
+
+

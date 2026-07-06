@@ -33,7 +33,7 @@ public class BulkOrderBatch {
     private Integer failedRows;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
+    @Column(nullable = false, length = 50)
     private BatchStatus batchStatus;
 
     @Column(nullable = false)

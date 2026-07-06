@@ -41,7 +41,7 @@ public class BulkOrderReportGenerator {
     }
 
     private void createLineSheet(Workbook workbook, String batchId) {
-        String[] headers = {"UserId", "ProductId", "Quantity", "LineStatus", "OrderId", "ErrorMessage"};
+        String[] headers = {"UserId", "ProductId", "Quantity", "LineStatus", "OrderNumber", "ErrorMessage"};
         Object[][] data = getLineItems(batchId);
         createWorkSheet(workbook, "BulkOrder Lines", headers, data);
     }
@@ -57,7 +57,7 @@ public class BulkOrderReportGenerator {
     }
 
     private Object[][] getBatchSummary(String batchId) {
-        List<Object[]> rows = batchRepository.findByBatchId(batchId);
+        List<Object[]> rows = batchRepository.findByBatchIdNative(batchId);
 
         if (rows == null || rows.isEmpty()) {
             throw new BulkOrderValidationException(
@@ -71,7 +71,7 @@ public class BulkOrderReportGenerator {
     }
 
     private Object[][] getLineItems(String batchId) {
-        List<Object[]> rows = lineRepository.findByBatchId(batchId);
+        List<Object[]> rows = lineRepository.findByBatchIdNative(batchId);
         return rows.toArray(new Object[rows.size()][]);
     }
 }
